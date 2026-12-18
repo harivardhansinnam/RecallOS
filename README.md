@@ -73,7 +73,7 @@ You need Node.js 22.22 or newer, a [MongoDB Atlas](https://www.mongodb.com/atlas
 > MongoDB must be Atlas or a replica set. Reviews use transactions, which a plain standalone MongoDB does not support.
 
 ```bash
-git clone [TODO: your repository link]
+git clone https://github.com/harivardhansinnam/RecallOS.git
 cd RecallOS
 
 cd server
@@ -136,7 +136,7 @@ Bugs found, fixes and manual test steps are in [docs/ISSUES.md](docs/ISSUES.md).
 | **3. Security review** | Reported no limit on login attempts, and API traffic over HTTP | 25 wrong logins in a row were all accepted. The HTTP point applies to deployment, not localhost | Login and registration limits added; HTTPS noted above |
 | **4. A design decision** | Asked whether registration should hide that an email already exists | Hiding it only helps with email verification, which the app does not have | Kept the clear message and limited attempts |
 
-**What I learned:** Code0 was most useful for following a problem across files. Its findings still needed checking: the security review reported the missing limit on login but not on registration, although its own plan had listed both.
+**What I learned:** Code0 was most useful for following a problem across files. Its findings still needed checking: two security reviews of the same code rated one issue differently, and neither noticed that registration also had no limit.
 
 ### Other AI help
 
