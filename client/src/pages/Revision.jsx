@@ -67,20 +67,20 @@ function Revision() {
     const currentCard = dueCards[0];
 
     // Load cards that are due for revision.
-    const fetchDueCards = useCallback(async () => {
+    // The server sends up to 20 cards at a time. alreadyReviewed keeps
+    // the session progress when the next batch is loaded.
+    const fetchDueCards = useCallback(async (alreadyReviewed = 0) => {
         setLoading(true);
         setError("");
 
         try {
             const response = await api.get("/cards/due");
 
-            const data = Array.isArray(response.data)
-                ? response.data
-                : response.data.cards || [];
+            const { cards, totalDue } = response.data;
 
-            setDueCards(data);
-            setSessionTotal(data.length);
-            setReviewedCount(0);
+            setDueCards(cards);
+            setSessionTotal(alreadyReviewed + totalDue);
+            setReviewedCount(alreadyReviewed);
             setConfidence(null);
             setAnswerRevealed(false);
 
@@ -148,7 +148,8 @@ function Revision() {
                 )
             );
 
-            setReviewedCount((previous) => previous + 1);
+            const newReviewedCount = reviewedCount + 1;
+            setReviewedCount(newReviewedCount);
 
             setConfidence(null);
             setAnswerRevealed(false);
@@ -160,6 +161,11 @@ function Revision() {
             setNotice(
                 `Review recorded. Your next revision is scheduled in ${selectedRating.interval}.`
             );
+
+            // That was the last card in this batch, so check for more.
+            if (dueCards.length === 1) {
+                await fetchDueCards(newReviewedCount);
+            }
 
         } catch (err) {
 
@@ -174,7 +180,7 @@ function Revision() {
                     "This card may already have been reviewed. Refreshing your session."
                 );
 
-                await fetchDueCards();
+                await fetchDueCards(reviewedCount);
             } else {
                 setError(
                     err.response?.data?.message ||
@@ -250,7 +256,7 @@ function Revision() {
 
                     <button
                         className="refresh-revision"
-                        onClick={fetchDueCards}
+                        onClick={() => fetchDueCards()}
                         disabled={loading}
                     >
                         ↻ Refresh cards
@@ -270,6 +276,27 @@ function Revision() {
                     <div className="revision-empty">
                         <h2>Preparing your revision session...</h2>
                         <p>Getting your due flashcards.</p>
+                    </div>
+
+                ) : dueCards.length === 0 && error ? (
+
+                    /* Cards could not be loaded, so do not say "complete" */
+
+                    <div className="revision-empty">
+                        <h2>We couldn't load your cards.</h2>
+                        <p>Check your connection, then press Refresh cards.</p>
+                    </div>
+
+                ) : sessionTotal === 0 ? (
+
+                    /* Nothing was due when the page opened */
+
+                    <div className="revision-empty">
+                        <h2>Nothing to revise right now.</h2>
+                        <p>
+                            Add flashcards in your library, or come back
+                            when your next revision is due.
+                        </p>
                     </div>
 
                 ) : dueCards.length === 0 ? (
@@ -340,7 +367,7 @@ function Revision() {
                                 </div>
 
                                 <span className="remaining-label">
-                                    {dueCards.length} remaining
+                                    {sessionTotal - reviewedCount} remaining
                                 </span>
 
                             </div>
@@ -551,7 +578,7 @@ function Revision() {
 
                                 <div className="summary-stat">
                                     <span>Remaining</span>
-                                    <strong>{dueCards.length}</strong>
+                                    <strong>{sessionTotal - reviewedCount}</strong>
                                 </div>
 
                             </div>

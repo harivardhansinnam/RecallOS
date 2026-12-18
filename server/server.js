@@ -6,6 +6,15 @@ const path = require("path");
 require("dotenv").config({
     path: path.join(__dirname, ".env")
 });
+
+// Stop early with a clear message if a required setting is missing.
+for (const name of ["MONGODB_URI", "JWT_SECRET"]) {
+    if (!process.env[name]) {
+        console.error(`Missing ${name} in server/.env`);
+        process.exit(1);
+    }
+}
+
 const cardRoutes = require("./routes/cardRoutes");
 
 const express = require("express");
@@ -36,7 +45,20 @@ app.get("/api/health", (req, res) => {
     });
 });
 
-// 5. Start server after database connection
+// 5. Return errors as JSON (for example, when the request body is not valid JSON)
+app.use((error, req, res, next) => {
+    const status = error.status || 500;
+
+    if (status === 500) {
+        console.error("Unexpected error:", error);
+    }
+
+    res.status(status).json({
+        message: status === 500 ? "Server error" : "Invalid request"
+    });
+});
+
+// 6. Start server after database connection
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {

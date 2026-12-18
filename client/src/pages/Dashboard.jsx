@@ -62,6 +62,7 @@ function Dashboard() {
 
     const [cards, setCards] = useState([]);
     const [dueCards, setDueCards] = useState([]);
+    const [totalDue, setTotalDue] = useState(0);
     const [reviews, setReviews] = useState([]);
 
     const [loading, setLoading] = useState(true);
@@ -101,11 +102,8 @@ function Dashboard() {
                 if (results[1].status === "fulfilled") {
                     const dueData = results[1].value.data;
 
-                    setDueCards(
-                        Array.isArray(dueData)
-                            ? dueData
-                            : dueData.cards || []
-                    );
+                    setDueCards(dueData.cards);
+                    setTotalDue(dueData.totalDue);
                 } else {
                     if (results[1].reason?.response?.status === 401) {
                         localStorage.removeItem("token");
@@ -417,7 +415,7 @@ function Dashboard() {
 
                         <p>
                             {dueCards.length > 0
-                                ? `${dueCards.length} cards are currently in your revision queue.`
+                                ? `Cards currently in your revision queue: ${totalDue}.`
                                 : "No cards are currently due in your revision queue. Add new knowledge or revisit your library."}
                         </p>
 

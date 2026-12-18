@@ -621,6 +621,8 @@
 /* Saved library */
 
 .saved-library {
+    /* Keep the heading clear of the sticky header after scrolling */
+    scroll-margin-top: 90px;
     border-top: 1px solid #e7e4da;
     padding-top: 38px;
 }

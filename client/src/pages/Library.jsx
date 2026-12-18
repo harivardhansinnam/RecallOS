@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import api from "../api";
 import "./Library.css";
@@ -42,6 +42,11 @@ function Library() {
 
     // AI generation results
     const [generatedCards, setGeneratedCards] = useState([]);
+
+    // The subject and topic these cards were generated for. The form
+    // can change before saving, so do not read them from the form.
+    const [generatedFor, setGeneratedFor] = useState({ subject: "", topic: "" });
+
     const [generating, setGenerating] = useState(false);
     const [savingGenerated, setSavingGenerated] = useState(false);
     const [generationError, setGenerationError] = useState("");
@@ -56,6 +61,9 @@ function Library() {
     const [manualForm, setManualForm] = useState(emptyCard);
     const [editingId, setEditingId] = useState(null);
     const [manualSaving, setManualSaving] = useState(false);
+
+    // Used to bring the edit form into view.
+    const savedLibraryRef = useRef(null);
 
     const [libraryError, setLibraryError] = useState("");
     const [notice, setNotice] = useState("");
@@ -131,6 +139,10 @@ function Library() {
             );
 
             setGeneratedCards(previewCards);
+            setGeneratedFor({
+                subject: response.data.subject,
+                topic: response.data.topic
+            });
 
             setGenerationMessage(
                 `${previewCards.length} flashcards generated. Review them before saving.`
@@ -212,8 +224,8 @@ function Library() {
             const results = await Promise.allSettled(
                 selectedCards.map((card) =>
                     api.post("/cards", {
-                        subject: subject.trim() || "General",
-                        topic: topic.trim(),
+                        subject: generatedFor.subject,
+                        topic: generatedFor.topic,
                         question: card.question.trim(),
                         answer: card.answer.trim(),
                         category: card.category,
@@ -234,9 +246,12 @@ function Library() {
                 }
             });
 
-            // Keep failed cards in the preview so they can be retried.
+            // Remove only the saved cards. Unselected cards stay, and
+            // failed cards stay so they can be retried.
             setGeneratedCards((previous) =>
-                previous.filter((card) => failedIds.has(card.previewId))
+                previous.filter((card) =>
+                    !card.selected || failedIds.has(card.previewId)
+                )
             );
 
             await fetchCards();
@@ -346,8 +361,7 @@ function Library() {
         setEditingId(card._id);
         setShowManualForm(true);
 
-        window.scrollTo({
-            top: 0,
+        savedLibraryRef.current.scrollIntoView({
             behavior: "smooth"
         });
     };
@@ -368,6 +382,15 @@ function Library() {
             );
 
             setNotice("Flashcard deleted successfully.");
+
+            // If that was the last card in the chosen subject, show all subjects.
+            const subjectStillExists = cards.some(
+                (card) => card._id !== id && card.subject === selectedSubject
+            );
+
+            if (!subjectStillExists) {
+                setSelectedSubject("All");
+            }
 
         } catch (err) {
             setLibraryError(
@@ -471,14 +494,6 @@ function Library() {
                         <span>cards in your library</span>
                     </div>
                 </section>
-
-                {libraryError && (
-                    <div className="library-error">{libraryError}</div>
-                )}
-
-                {notice && (
-                    <div className="library-message">{notice}</div>
-                )}
 
                 {/* AI Card Studio */}
 
@@ -870,7 +885,7 @@ function Library() {
 
                 {/* Existing library */}
 
-                <section className="saved-library">
+                <section className="saved-library" ref={savedLibraryRef}>
 
                     <div className="saved-library-heading">
                         <div>
@@ -1006,6 +1021,10 @@ function Library() {
                         </form>
                     )}
 
+                    {libraryError && (
+                        <div className="library-error">{libraryError}</div>
+                    )}
+
                     {notice && (
                         <div className="library-message">{notice}</div>
                     )}
@@ -1043,6 +1062,12 @@ function Library() {
                     {loadingLibrary ? (
                         <div className="library-empty">
                             Loading your collection...
+                        </div>
+                    ) : cards.length > 0 && filteredCards.length === 0 ? (
+                        <div className="library-empty">
+                            <span>✳</span>
+                            <h3>No matching flashcards.</h3>
+                            <p>Try a different search or subject.</p>
                         </div>
                     ) : filteredCards.length === 0 ? (
                         <div className="library-empty">

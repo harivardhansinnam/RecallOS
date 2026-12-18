@@ -46,7 +46,10 @@ const ALLOWED_IMPORTANCE = ["high", "medium"];
 // 1. GENERATE FLASHCARDS USING GEMINI AI
 // POST /api/cards/generate
 // ======================================================
-router.post("/generate", auth, generateLimiter, async (req, res) => {
+
+// Check the request before the rate limiter runs,
+// so that invalid requests do not use up the AI limit.
+const validateGenerateRequest = (req, res, next) => {
 
     const body = req.body || {};
 
@@ -133,26 +136,36 @@ router.post("/generate", auth, generateLimiter, async (req, res) => {
         });
     }
 
+    // Pass the checked values to the route handler.
+    req.generation = {
+        mode: generationMode,
+        subject: cleanSubject,
+        topic: topic.trim(),
+        notes: generationMode === "notes"
+            ? notes.trim()
+            : "",
+        count,
+        difficulty
+    };
+
+    next();
+};
+
+router.post("/generate", auth, validateGenerateRequest, generateLimiter, async (req, res) => {
+
+    const { mode, subject, topic } = req.generation;
+
     try {
 
-        const cards = await generateFlashcards({
-            mode: generationMode,
-            subject: cleanSubject,
-            topic: topic.trim(),
-            notes: generationMode === "notes"
-                ? notes.trim()
-                : "",
-            count,
-            difficulty
-        });
+        const cards = await generateFlashcards(req.generation);
 
         // Return generated cards for preview.
         // These are NOT saved to MongoDB yet.
         return res.status(200).json({
             message: "Flashcards generated successfully.",
-            mode: generationMode,
-            subject: cleanSubject,
-            topic: topic.trim(),
+            mode,
+            subject,
+            topic,
             cards
         });
 
@@ -289,18 +302,27 @@ router.get("/due", auth, async (req, res) => {
 
     try {
 
-        const cards = await Flashcard.find({
+        const dueFilter = {
             userId: req.userId,
             nextReviewAt: {
                 $lte: new Date()
             }
-        })
-        .sort({
-            nextReviewAt: 1
-        })
-        .limit(20);
+        };
 
-        return res.status(200).json(cards);
+        // Send at most 20 cards at a time.
+        const cards = await Flashcard.find(dueFilter)
+            .sort({
+                nextReviewAt: 1
+            })
+            .limit(20);
+
+        // Count every due card, so the client knows if more are waiting.
+        const totalDue = await Flashcard.countDocuments(dueFilter);
+
+        return res.status(200).json({
+            cards,
+            totalDue
+        });
 
     } catch (error) {
 

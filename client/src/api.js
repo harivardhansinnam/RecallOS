@@ -3,7 +3,7 @@ import axios from "axios";
 
 // Create one reusable connection to our backend.
 const api = axios.create({
-    baseURL: "http://localhost:5000/api",
+    baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
     headers: {
         "Content-Type": "application/json"
     }
@@ -19,5 +19,21 @@ api.interceptors.request.use((config) => {
 
     return config;
 });
+
+// If the login has expired, go back to the login page from any screen.
+api.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        // A wrong password also returns 401, so leave login errors alone.
+        const isLoginRequest = error.config?.url === "/auth/login";
+
+        if (error.response?.status === 401 && !isLoginRequest) {
+            localStorage.removeItem("token");
+            window.location.href = "/";
+        }
+
+        return Promise.reject(error);
+    }
+);
 
 export default api;

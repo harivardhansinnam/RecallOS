@@ -1,15 +1,42 @@
 
 const express = require("express");
 const bcrypt = require("bcryptjs");
+const { rateLimit } = require("express-rate-limit");
 const User = require("../models/User");
 const auth = require("../middleware/auth");
 const router = express.Router();
 
+// Slow down password guessing. Successful logins are not counted.
+const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    limit: 10,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        message: "Too many failed login attempts. Please try again after 15 minutes."
+    }
+});
+
+// Slow down bulk account creation and checking which emails exist.
+const registerLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        message: "Too many registration attempts. Please try again after 15 minutes."
+    }
+});
+
+// Simple check for the shape name@domain.tld
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 // POST: Register a new user
-router.post("/register", async (req, res) => {
+router.post("/register", registerLimiter, async (req, res) => {
     try {
         // 1. Get data sent by frontend
-        const { name, email, password } = req.body;
+        const { name, email, password } = req.body || {};
 
         // 2. Validate input
         if (
@@ -22,6 +49,12 @@ router.post("/register", async (req, res) => {
         ) {
             return res.status(400).json({
                 message: "Please provide name, email and password"
+            });
+        }
+
+        if (!EMAIL_PATTERN.test(email.trim())) {
+            return res.status(400).json({
+                message: "Please provide a valid email address"
             });
         }
 
@@ -83,9 +116,9 @@ router.post("/register", async (req, res) => {
 const jwt = require("jsonwebtoken");
 
 // POST: Login an existing user
-router.post("/login", async (req, res) => {
+router.post("/login", loginLimiter, async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { email, password } = req.body || {};
 
         // 1. Validate input
         if (

@@ -175,35 +175,33 @@ ${notes}
 
     if (
         !result ||
-        !Array.isArray(result.cards) ||
-        result.cards.length !== count
+        !Array.isArray(result.cards)
     ) {
         throw new Error("Invalid flashcard response from Gemini.");
     }
 
-    // Validate every generated card.
-    const cards = result.cards.map((card) => {
+    const isValidCard = (card) =>
+        card &&
+        CARD_CATEGORIES.includes(card.category) &&
+        ["high", "medium"].includes(card.importance) &&
+        typeof card.question === "string" &&
+        typeof card.answer === "string" &&
+        card.question.trim() &&
+        card.answer.trim();
 
-        if (
-            !CARD_CATEGORIES.includes(card.category) ||
-            !["high", "medium"].includes(card.importance) ||
-            typeof card.question !== "string" ||
-            typeof card.answer !== "string" ||
-            !card.question.trim() ||
-            !card.answer.trim()
-        ) {
-            throw new Error("Gemini generated an invalid flashcard.");
-        }
+    // Keep the valid cards, even if Gemini returned fewer than requested.
+    const validCards = result.cards.filter(isValidCard).slice(0, count);
 
-        return {
-            category: card.category,
-            importance: card.importance,
-            question: card.question.trim(),
-            answer: card.answer.trim()
-        };
-    });
+    if (validCards.length === 0) {
+        throw new Error("Gemini returned no valid flashcards.");
+    }
 
-    return cards;
+    return validCards.map((card) => ({
+        category: card.category,
+        importance: card.importance,
+        question: card.question.trim(),
+        answer: card.answer.trim()
+    }));
 };
 
 module.exports = generateFlashcards;
